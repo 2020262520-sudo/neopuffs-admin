@@ -18,6 +18,35 @@ export function Orders({ title, fixedStatus }: Props) {
   useEffect(() => { let alive = true; setLoading(true); setError(""); getOrders(page, limit, status).then(d => { if (alive) setData(d); }).catch(e => { if (alive) { setData({ items: [], total: 0, page, limit }); setError(errorMessage(e)); } }).finally(() => { if (alive) setLoading(false); }); return () => { alive = false; }; }, [page, limit, status, version]);
   const columns: ColumnsType<Order> = [
     { title: "订单编号", dataIndex: "orderNo", width: 230, render: (v: string) => <Typography.Text copyable strong>{v}</Typography.Text> },
+    {
+      title: "商品 / 口味",
+      width: 260,
+      render: (_, order) => (
+        <Space
+          direction="vertical"
+          size={6}
+          style={{ width: "100%" }}
+        >
+          {(order.items ?? []).map(item => (
+            <div key={item.id}>
+              <Typography.Text strong>
+                {item.productName}
+              </Typography.Text>
+
+              <div style={{ marginTop: 3 }}>
+                <Tag color={item.flavor ? "blue" : "orange"}>
+                  {item.flavor || "未记录口味"}
+                </Tag>
+
+                <Typography.Text type="secondary">
+                  × {item.quantity}
+                </Typography.Text>
+              </div>
+            </div>
+          ))}
+        </Space>
+      ),
+    },
     { title: "应付金额", dataIndex: "payableAmount", width: 110, render: (_, o) => <strong>{formatMoney(o.payableAmount, o.currency)}</strong> },
     { title: "状态", dataIndex: "status", width: 100, render: (s: Status) => <Tag color={statusColors[s]}>{statusLabels[s]}</Tag> },
     { title: "收货人", dataIndex: "receiverName", width: 150, render: (name: string | null, o) => <div>{name ?? "—"}<div className="muted small">{o.receiverPhone ?? ""}</div></div> },
@@ -25,7 +54,7 @@ export function Orders({ title, fixedStatus }: Props) {
     { title: "操作", width: 115, fixed: "right", render: (_, o) => <Button type={o.status === "TOBEVERIFIED" ? "primary" : "default"} icon={<EyeOutlined />} size="small" onClick={() => setSelected(o.id)}>{o.status === "TOBEVERIFIED" ? "核验" : o.status === "PENDING" ? "发货" : "详情"}</Button> },
   ];
   return <><PageHeader title={title} subtitle={fixedStatus === "TOBEVERIFIED" ? "核对真实到账记录，再确认付款。" : fixedStatus === "PENDING" ? "查看收货信息并填写物流单号。" : "查看订单状态、收货信息和付款记录。"} extra={<Button icon={<ReloadOutlined />} loading={loading} onClick={() => setVersion(v => v + 1)}>刷新</Button>} />
-    <Card className="data-card"><div className="table-toolbar"><Space wrap>{!fixedStatus && <Select allowClear placeholder="全部状态" value={status} onChange={v => { setStatus(v); setPage(1); }} style={{ width: 160 }} options={Object.entries(statusLabels).map(([value, label]) => ({ value, label }))} />}<span className="muted">共 {data.total} 条订单</span></Space></div>{error && <Alert type="error" showIcon message={error} style={{ marginBottom: 16 }} />}<Table rowKey="id" columns={columns} dataSource={data.items} loading={loading} scroll={{ x: 920 }} pagination={{ current: page, pageSize: limit, total: data.total, showSizeChanger: true, pageSizeOptions: [10, 20, 50], showTotal: t => `共 ${t} 条`, onChange: (p, l) => { setPage(l !== limit ? 1 : p); setLimit(l); } }} locale={{ emptyText: <Empty description="暂无订单" /> }} /></Card>
+    <Card className="data-card"><div className="table-toolbar"><Space wrap>{!fixedStatus && <Select allowClear placeholder="全部状态" value={status} onChange={v => { setStatus(v); setPage(1); }} style={{ width: 160 }} options={Object.entries(statusLabels).map(([value, label]) => ({ value, label }))} />}<span className="muted">共 {data.total} 条订单</span></Space></div>{error && <Alert type="error" showIcon message={error} style={{ marginBottom: 16 }} />}<Table rowKey="id" columns={columns} dataSource={data.items} loading={loading} scroll={{ x: 1180 }} pagination={{ current: page, pageSize: limit, total: data.total, showSizeChanger: true, pageSizeOptions: [10, 20, 50], showTotal: t => `共 ${t} 条`, onChange: (p, l) => { setPage(l !== limit ? 1 : p); setLimit(l); } }} locale={{ emptyText: <Empty description="暂无订单" /> }} /></Card>
     {selected && <OrderDetail key={selected} id={selected} onClose={() => setSelected(null)} onChanged={() => { setSelected(null); setVersion(v => v + 1); message.success("订单已更新"); }} />}</>;
 }
 
@@ -46,7 +75,83 @@ function OrderDetail({ id, onClose, onChanged }: { id: string; onClose: () => vo
     {loading ? <Spin /> : error ? <Alert type="error" message={error} /> : order && <Space direction="vertical" size="large" style={{ width: "100%" }}>
       <div className="order-amount"><span>应付金额</span><strong>{formatMoney(order.payableAmount, order.currency)}</strong><Typography.Text copyable>{order.orderNo}</Typography.Text></div>
       <Descriptions title="订单信息" bordered size="small" column={1}><Descriptions.Item label="创建时间">{formatDate(order.createdAt)}</Descriptions.Item><Descriptions.Item label="收货人">{order.receiverName ?? "—"}</Descriptions.Item><Descriptions.Item label="联系电话">{order.receiverPhone ?? "—"}</Descriptions.Item><Descriptions.Item label="收货地址">{order.receiverAddress ?? "—"}</Descriptions.Item><Descriptions.Item label="备注">{order.remark ?? "—"}</Descriptions.Item><Descriptions.Item label="物流">{order.shippingCompany ? `${order.shippingCompany} · ${order.trackingNo ?? ""}` : "—"}</Descriptions.Item></Descriptions>
-      <Table size="small" rowKey="id" pagination={false} dataSource={order.items ?? []} scroll={{ x: 440 }} columns={[{ title: "商品", dataIndex: "productName" }, { title: "数量", dataIndex: "quantity", width: 70 }, { title: "小计", dataIndex: "subtotal", width: 110, render: v => formatMoney(v, order.currency) }]} />
+      <Card title="订单商品 / 配货清单" size="small">
+        <Table
+          size="small"
+          rowKey="id"
+          pagination={false}
+          dataSource={order.items ?? []}
+          scroll={{ x: 560 }}
+          columns={[
+            {
+              title: "商品名称",
+              dataIndex: "productName",
+              render: (value: string) => (
+                <Typography.Text strong>
+                  {value}
+                </Typography.Text>
+              ),
+            },
+            {
+              title: "客户选择口味",
+              dataIndex: "flavor",
+              width: 160,
+              render: (value?: string | null) =>
+                value ? (
+                  <Tag
+                    color="blue"
+                    style={{
+                      fontSize: 13,
+                      whiteSpace: "normal",
+                      padding: "4px 8px",
+                    }}
+                  >
+                    {value}
+                  </Tag>
+                ) : (
+                  <Tag color="orange">
+                    未记录口味
+                  </Tag>
+                ),
+            },
+            {
+              title: "数量",
+              dataIndex: "quantity",
+              width: 80,
+              render: (value: number) => (
+                <Typography.Text strong>
+                  × {value}
+                </Typography.Text>
+              ),
+            },
+            {
+              title: "小计",
+              dataIndex: "subtotal",
+              width: 110,
+              render: (value) =>
+                formatMoney(value, order.currency),
+            },
+          ]}
+        />
+
+        <div
+          style={{
+            marginTop: 16,
+            padding: 12,
+            background: "#f5f7fa",
+            borderRadius: 8,
+            textAlign: "right",
+          }}
+        >
+          <Typography.Text strong>
+            商品合计：
+            {(order.items ?? []).reduce(
+              (total, item) => total + item.quantity,
+              0,
+            )} 件
+          </Typography.Text>
+        </div>
+      </Card>
       <Card title="付款凭证" size="small">{reviewError && <Alert type="error" message={reviewError} showIcon />}{review ? <><Descriptions size="small" column={1}>
 
         <Descriptions.Item label="交易流水号">{review.transactionNo ? <Typography.Text copyable>{review.transactionNo}</Typography.Text> : "—"}</Descriptions.Item>
@@ -116,6 +221,56 @@ function OrderDetail({ id, onClose, onChanged }: { id: string; onClose: () => vo
         并确认该笔付款未被其他订单重复使用。
       </Checkbox>
     </Modal>
-    <Modal title="订单发货" open={shipping} onCancel={() => { if (!busy) setShipping(false); }} onOk={() => form.submit()} okText="确认发货" confirmLoading={busy} closable={!busy} maskClosable={!busy}><Form form={form} layout="vertical" onFinish={shipOrder}><Form.Item name="shippingCompany" label="快递公司" rules={[{ required: true, whitespace: true, max: 100 }]}><Input placeholder="请输入物流公司" /></Form.Item><Form.Item name="trackingNo" label="快递单号" rules={[{ required: true, whitespace: true, max: 100 }]}><Input placeholder="请输入真实物流单号" /></Form.Item></Form></Modal>
+    <Modal title="订单发货" open={shipping} onCancel={() => { if (!busy) setShipping(false); }} onOk={() => form.submit()} okText="确认发货" confirmLoading={busy} closable={!busy} maskClosable={!busy}><Alert
+        type="info"
+        showIcon
+        message="请核对商品口味及数量后发货"
+        style={{ marginBottom: 16 }}
+      />
+
+      <Table
+        size="small"
+        rowKey="id"
+        pagination={false}
+        dataSource={order?.items ?? []}
+        style={{ marginBottom: 20 }}
+        columns={[
+          {
+            title: "商品",
+            dataIndex: "productName",
+          },
+          {
+            title: "口味",
+            dataIndex: "flavor",
+            render: (value?: string | null) => (
+              <Tag color={value ? "blue" : "orange"}>
+                {value || "未记录口味"}
+              </Tag>
+            ),
+          },
+          {
+            title: "数量",
+            dataIndex: "quantity",
+            width: 70,
+            render: (value: number) => (
+              <Typography.Text strong>
+                × {value}
+              </Typography.Text>
+            ),
+          },
+        ]}
+      />
+
+      {(order?.items ?? []).some(item => !item.flavor) && (
+        <Alert
+          type="warning"
+          showIcon
+          message="部分商品未记录口味"
+          description="如该商品需要选择口味，请联系客户确认后再发货。"
+          style={{ marginBottom: 16 }}
+        />
+      )}
+
+      <Form form={form} layout="vertical" onFinish={shipOrder}><Form.Item name="shippingCompany" label="快递公司" rules={[{ required: true, whitespace: true, max: 100 }]}><Input placeholder="请输入物流公司" /></Form.Item><Form.Item name="trackingNo" label="快递单号" rules={[{ required: true, whitespace: true, max: 100 }]}><Input placeholder="请输入真实物流单号" /></Form.Item></Form></Modal>
   </Drawer>;
 }
