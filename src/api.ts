@@ -1,57 +1,175 @@
 import axios from "axios";
-import type { AdminUser, Dashboard, InventoryLog, Order, Page, Product, ReviewInfo, Status } from "./types";
+import type {
+    AdminUser,
+    Dashboard,
+    InventoryLog,
+    Order,
+    Page,
+    Product,
+    ReviewInfo,
+    Status,
+} from "./types";
 
 const TOKEN = "neopuff-admin-token";
 export const getToken = () => sessionStorage.getItem(TOKEN);
 export const setToken = (token: string) => sessionStorage.setItem(TOKEN, token);
 export const clearToken = () => sessionStorage.removeItem(TOKEN);
 
-const api = axios.create({ baseURL: import.meta.env.VITE_API_BASE_URL || "/api", timeout: 20000 });
-api.interceptors.request.use(config => {
-  const token = getToken();
-  if (token) config.headers.Authorization = `Bearer ${token}`;
-  return config;
+const api = axios.create({
+    baseURL: import.meta.env.VITE_API_BASE_URL || "/api",
+    timeout: 20000,
 });
-api.interceptors.response.use(response => response, error => {
-  if (error.response?.status === 401 && getToken()) {
-    clearToken();
-    window.dispatchEvent(new Event("admin-session-expired"));
-  }
-  return Promise.reject(error);
+api.interceptors.request.use((config) => {
+    const token = getToken();
+    if (token) config.headers.Authorization = `Bearer ${token}`;
+    return config;
 });
-export const errorMessage = (error:unknown):string => {
-  if (axios.isAxiosError(error)) {
-    const message = error.response?.data?.message;
-    if (Array.isArray(message)) return message.join("；");
-    if (typeof message === "string") return message;
-    if (error.response?.status === 401) return "登录已失效，请重新登录";
-    if (error.response?.status === 403) return "当前账号没有管理员权限";
-    if (error.response?.status === 404) return "接口不存在或记录已删除，请检查后端补丁";
-    return error.response ? `请求失败（${error.response.status}）` : "连接后端失败，请检查 3001 端口和 Vite 代理";
-  }
-  return error instanceof Error ? error.message : "操作失败，请稍后重试";
+api.interceptors.response.use(
+    (response) => response,
+    (error) => {
+        if (error.response?.status === 401 && getToken()) {
+            clearToken();
+            window.dispatchEvent(new Event("admin-session-expired"));
+        }
+        return Promise.reject(error);
+    },
+);
+export const errorMessage = (error: unknown): string => {
+    if (axios.isAxiosError(error)) {
+        const message = error.response?.data?.message;
+        if (Array.isArray(message)) return message.join("；");
+        if (typeof message === "string") return message;
+        if (error.response?.status === 401) return "登录已失效，请重新登录";
+        if (error.response?.status === 403) return "当前账号没有管理员权限";
+        if (error.response?.status === 404)
+            return "接口不存在或记录已删除，请检查后端补丁";
+        return error.response
+            ? `请求失败（${error.response.status}）`
+            : "连接后端失败，请检查 3001 端口和 Vite 代理";
+    }
+    return error instanceof Error ? error.message : "操作失败，请稍后重试";
 };
-export async function login(phone:string,password:string) {
-  const {data} = await api.post<{access_token:string;user:AdminUser}>("/users/login",{phone,password});
-  if (data.user?.role !== "ADMIN" || !data.access_token) throw new Error("仅管理员账号可以登录");
-  setToken(data.access_token);
-  try { return await getMe(); } catch(error) { clearToken(); throw error; }
+export async function login(phone: string, password: string) {
+    const { data } = await api.post<{ access_token: string; user: AdminUser }>(
+        "/users/login",
+        { phone, password },
+    );
+    if (data.user?.role !== "ADMIN" || !data.access_token)
+        throw new Error("仅管理员账号可以登录");
+    setToken(data.access_token);
+    try {
+        return await getMe();
+    } catch (error) {
+        clearToken();
+        throw error;
+    }
 }
 export const getMe = async () => (await api.get<AdminUser>("/admin/me")).data;
-export const getDashboard = async () => (await api.get<Dashboard>("/admin/dashboard")).data;
-export const getOrders = async (page:number,limit:number,status?:Status) =>
-  (await api.get<Page<Order>>("/admin/orders",{params:{page,limit,status}})).data;
-export const getOrder = async (id:string) => (await api.get<Order>(`/admin/orders/${encodeURIComponent(id)}`)).data;
-export const getReviewInfo = async (id:string) => (await api.get<ReviewInfo>(`/admin/orders/${encodeURIComponent(id)}/review`)).data;
-export const getProof = async (id:string) => (await api.get<Blob>(`/admin/orders/${encodeURIComponent(id)}/payment-proof`,{responseType:"blob"})).data;
-export const approve = async (id:string) => (await api.post<Order>(`/admin/orders/${encodeURIComponent(id)}/confirm-payment`)).data;
-export const ship = async (id:string, shippingCompany:string, trackingNo:string) =>
-  (await api.post<Order>(`/admin/orders/${encodeURIComponent(id)}/ship`,{shippingCompany,trackingNo})).data;
-export const getProducts = async (page:number,limit:number,q:string,low=false) =>
-  (await api.get<Page<Product>>("/admin/products",{params:{page,limit,q,low:low?"true":undefined}})).data;
-export const createProduct = async (data:unknown) => (await api.post<Product>("/admin/products",data)).data;
-export const updateProduct = async (id:string,data:unknown) => (await api.put<Product>(`/admin/products/${encodeURIComponent(id)}`,data)).data;
-export const adjustStock = async (id:string,quantity:number,remark:string) =>
-  (await api.post(`/admin/inventory/${encodeURIComponent(id)}/adjust`,{quantity,remark})).data;
-export const getLogs = async (page:number,limit:number) =>
-  (await api.get<Page<InventoryLog>>("/admin/inventory/logs",{params:{page,limit}})).data;
+export const getDashboard = async () =>
+    (await api.get<Dashboard>("/admin/dashboard")).data;
+export const getOrders = async (page: number, limit: number, status?: Status) =>
+    (
+        await api.get<Page<Order>>("/admin/orders", {
+            params: { page, limit, status },
+        })
+    ).data;
+export const getOrder = async (id: string) =>
+    (await api.get<Order>(`/admin/orders/${encodeURIComponent(id)}`)).data;
+export const getReviewInfo = async (id: string) =>
+    (
+        await api.get<ReviewInfo>(
+            `/admin/orders/${encodeURIComponent(id)}/review`,
+        )
+    ).data;
+export const getProof = async (id: string) =>
+    (
+        await api.get<Blob>(
+            `/admin/orders/${encodeURIComponent(id)}/payment-proof`,
+            { responseType: "blob" },
+        )
+    ).data;
+export const approve = async (id: string) =>
+    (
+        await api.post<Order>(
+            `/admin/orders/${encodeURIComponent(id)}/confirm-payment`,
+        )
+    ).data;
+export const ship = async (
+    id: string,
+    shippingCompany: string,
+    trackingNo: string,
+) =>
+    (
+        await api.post<Order>(`/admin/orders/${encodeURIComponent(id)}/ship`, {
+            shippingCompany,
+            trackingNo,
+        })
+    ).data;
+export const getProducts = async (
+    page: number,
+    limit: number,
+    q: string,
+    low = false,
+) =>
+    (
+        await api.get<Page<Product>>("/admin/products", {
+            params: { page, limit, q, low: low ? "true" : undefined },
+        })
+    ).data;
+export const createProduct = async (data: unknown) =>
+    (await api.post<Product>("/admin/products", data)).data;
+export const updateProduct = async (id: string, data: unknown) =>
+    (await api.put<Product>(`/admin/products/${encodeURIComponent(id)}`, data))
+        .data;
+export const adjustStock = async (
+    id: string,
+    quantity: number,
+    remark: string,
+) =>
+    (
+        await api.post(`/admin/inventory/${encodeURIComponent(id)}/adjust`, {
+            quantity,
+            remark,
+        })
+    ).data;
+export const getLogs = async (page: number, limit: number) =>
+    (
+        await api.get<Page<InventoryLog>>("/admin/inventory/logs", {
+            params: { page, limit },
+        })
+    ).data;
+
+import type { PaymentConfig, PaymentOperationLog } from "./types";
+
+// 获取支付配置
+export const getPaymentConfig = async () =>
+    (await api.get<PaymentConfig>("/admin/payment/config")).data;
+
+// 上传收款二维码
+export const uploadPaymentQrcode = async (file: File) => {
+    const formData = new FormData();
+
+    formData.append("qrcode", file);
+
+    return (await api.put<PaymentConfig>("/admin/payment/qrcode", formData))
+        .data;
+};
+
+// 紧急停止收款
+export const stopPayment = async (reason: string) =>
+    (await api.post<PaymentConfig>("/admin/payment/stop", { reason })).data;
+
+// 恢复收款
+export const resumePayment = async (version: number) =>
+    (await api.post<PaymentConfig>("/admin/payment/resume", { version })).data;
+
+// 获取支付操作日志
+export const getPaymentLogs = async (page = 1, limit = 20) =>
+    (
+        await api.get<Page<PaymentOperationLog>>("/admin/payment/logs", {
+            params: {
+                page,
+                limit,
+            },
+        })
+    ).data;
