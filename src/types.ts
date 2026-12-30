@@ -107,7 +107,25 @@ export const formatMoney = (value: string | number, currency = "CNY") =>
 export const formatDate = (value?: string | null) =>
     value ? new Date(value).toLocaleString("zh-CN", { hour12: false }) : "—";
 
+
+export type PaymentMethod = "WECHAT" | "ALIPAY";
+
+export interface PaymentChannel {
+    id: string;
+    paymentMethod: PaymentMethod;
+    enabled: boolean;
+    hasQrcode: boolean;
+    qrcode: string | null;
+    suspendReason: string | null;
+    version: number;
+    updatedBy: string | null;
+    updatedAt: string;
+}
+
 export interface PaymentConfig {
+    globalEnabled: boolean;
+    channels: PaymentChannel[];
+
     id: string;
     enabled: boolean;
     paymentMethod: string;

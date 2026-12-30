@@ -139,7 +139,12 @@ export const getLogs = async (page: number, limit: number) =>
         })
     ).data;
 
-import type { PaymentConfig, PaymentOperationLog } from "./types";
+import type {
+    PaymentConfig,
+    PaymentOperationLog,
+    PaymentMethod,
+    PaymentChannel,
+} from "./types";
 
 // 获取支付配置
 export const getPaymentConfig = async () =>
@@ -172,4 +177,46 @@ export const getPaymentLogs = async (page = 1, limit = 20) =>
                 limit,
             },
         })
+    ).data;
+
+
+// 上传指定支付渠道的收款二维码
+export const uploadPaymentChannelQrcode = async (
+    method: PaymentMethod,
+    file: File,
+) => {
+    const formData = new FormData();
+
+    formData.append("qrcode", file);
+
+    return (
+        await api.put<PaymentChannel>(
+            `/admin/payment/channels/${method}/qrcode`,
+            formData,
+        )
+    ).data;
+};
+
+// 独立停用支付渠道
+export const stopPaymentChannel = async (
+    method: PaymentMethod,
+    reason: string,
+) =>
+    (
+        await api.post<PaymentChannel>(
+            `/admin/payment/channels/${method}/stop`,
+            { reason },
+        )
+    ).data;
+
+// 独立启用支付渠道
+export const resumePaymentChannel = async (
+    method: PaymentMethod,
+    version: number,
+) =>
+    (
+        await api.post<PaymentChannel>(
+            `/admin/payment/channels/${method}/resume`,
+            { version },
+        )
     ).data;

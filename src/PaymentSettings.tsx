@@ -1,4 +1,3 @@
-
 import {
     useEffect,
     useRef,
@@ -12,8 +11,6 @@ import {
     Card,
     Col,
     Descriptions,
-    Empty,
-    Image,
     Input,
     Modal,
     Row,
@@ -21,42 +18,45 @@ import {
     Table,
     Tag,
     Typography,
-    Upload,
 } from "antd";
 
 import {
     StopOutlined,
     PlayCircleOutlined,
-    UploadOutlined,
     ReloadOutlined,
     SafetyCertificateOutlined,
-    WechatOutlined,
     HistoryOutlined,
 } from "@ant-design/icons";
 
 import {
     getPaymentConfig,
     getPaymentLogs,
-    uploadPaymentQrcode,
     stopPayment,
     resumePayment,
+    stopPaymentChannel,
     errorMessage,
 } from "./api";
 
 import {
-    formatDate,
-} from "./types";
+    PaymentChannelCard,
+    paymentNames,
+} from "./PaymentChannelCard";
+
+import { formatDate } from "./types";
 
 import type {
     PaymentConfig,
+    PaymentMethod,
     PaymentOperationLog,
 } from "./types";
 
 const { Title, Text } = Typography;
 
+type StopTarget = "GLOBAL" | PaymentMethod;
+
 const actionLabels: Record<string, string> = {
     UPDATE_QRCODE: "更换二维码",
-    STOP_PAYMENT: "紧急停止",
+    STOP_PAYMENT: "停止收款",
     RESUME_PAYMENT: "恢复收款",
 };
 
@@ -73,28 +73,18 @@ export function PaymentSettings() {
         useState<PaymentConfig | null>(null);
 
     const [loading, setLoading] = useState(true);
-
     const [busy, setBusy] = useState(false);
-
     const [loadError, setLoadError] = useState("");
 
     const lock = useRef(false);
 
-    // 停止收款弹窗
-    const [stopOpen, setStopOpen] = useState(false);
+    const [stopTarget, setStopTarget] =
+        useState<StopTarget | null>(null);
 
     const [reason, setReason] = useState(
         "收款系统临时维护，请稍后再试",
     );
 
-    // 二维码上传
-    const [file, setFile] = useState<File | null>(
-        null,
-    );
-
-    const [preview, setPreview] = useState("");
-
-    // 操作日志
     const [logs, setLogs] =
         useState<PaymentOperationLog[]>([]);
 
@@ -102,35 +92,51 @@ export function PaymentSettings() {
         useState(false);
 
     const [page, setPage] = useState(1);
-
     const [total, setTotal] = useState(0);
 
     const pageSize = 20;
 
-    // ======================================
-    // 加载支付配置
-    // ======================================
+    const channels = config?.channels ?? [];
+
+    const globalEnabled =
+        config?.globalEnabled === true;
+
+    const readyChannels = channels.filter(
+        (channel) =>
+            channel.enabled &&
+            channel.hasQrcode,
+    );
+
+    const activeCount = globalEnabled
+        ? readyChannels.length
+        : 0;
 
     async function loadConfig() {
         setLoading(true);
         setLoadError("");
 
         try {
-            const result =
-                await getPaymentConfig();
+            const result = await getPaymentConfig();
+
+            if (
+                typeof result.globalEnabled !== "boolean" ||
+                !Array.isArray(result.channels)
+            ) {
+                throw new Error(
+                    "后端尚未升级至双支付渠道接口",
+                );
+            }
 
             setConfig(result);
+
         } catch (error) {
             setConfig(null);
             setLoadError(errorMessage(error));
+
         } finally {
             setLoading(false);
         }
     }
-
-    // ======================================
-    // 加载操作日志
-    // ======================================
 
     async function loadLogs(currentPage = 1) {
         setLogsLoading(true);
@@ -144,8 +150,10 @@ export function PaymentSettings() {
             setLogs(result.items);
             setTotal(result.total);
             setPage(currentPage);
+
         } catch (error) {
             message.error(errorMessage(error));
+
         } finally {
             setLogsLoading(false);
         }
@@ -156,107 +164,101 @@ export function PaymentSettings() {
         void loadLogs();
     }, []);
 
-    // ======================================
-    // 图片预览及资源释放
-    // ======================================
-
-    useEffect(() => {
-        if (!file) {
-            setPreview("");
-            return;
-        }
-
-        const url = URL.createObjectURL(file);
-
-        setPreview(url);
-
-        return () => {
-            URL.revokeObjectURL(url);
-        };
-    }, [file]);
-
-    // ======================================
-    // 统一执行支付管理操作
-    // ======================================
-
     async function execute(
-        action: () => Promise<PaymentConfig>,
+        action: () => Promise<unknown>,
         successText: string,
-    ) {
+    ): Promise<boolean> {
         if (lock.current) return false;
 
         lock.current = true;
         setBusy(true);
 
         try {
-            const result = await action();
-
-            setConfig(result);
-            setLoadError("");
+            await action();
 
             message.success(successText);
 
-            await loadLogs(1);
+            await Promise.all([
+                loadConfig(),
+                loadLogs(1),
+            ]);
 
             return true;
+
         } catch (error) {
             message.error(errorMessage(error));
 
             await loadConfig();
 
             return false;
+
         } finally {
             lock.current = false;
             setBusy(false);
         }
     }
 
-    // ======================================
-    // 紧急停止
-    // ======================================
+    function openStop(target: StopTarget) {
+        setReason(
+            target === "GLOBAL"
+                ? "收款系统临时维护，请稍后再试"
+                : `${paymentNames[target]}暂时维护，请选择其他支付方式`,
+        );
+
+        setStopTarget(target);
+    }
 
     async function handleStop() {
+        if (!stopTarget) return;
+
         const text = reason.trim();
 
         if (!text || text.length > 200) {
-            message.warning(
-                "请输入有效的暂停原因",
-            );
+            message.warning("请输入有效的暂停原因");
             return;
         }
 
+        const target = stopTarget;
+
         const success = await execute(
-            () => stopPayment(text),
-            "已紧急停止商城收款",
+            () =>
+                target === "GLOBAL"
+                    ? stopPayment(text)
+                    : stopPaymentChannel(target, text),
+
+            target === "GLOBAL"
+                ? "已紧急停止全部商城收款"
+                : `${paymentNames[target]}已停用`,
         );
 
         if (success) {
-            setStopOpen(false);
+            setStopTarget(null);
         }
     }
 
-    // ======================================
-    // 恢复收款
-    // ======================================
-
     function handleResume() {
-        if (!config?.hasQrcode) {
+        if (!config || !readyChannels.length) {
             message.warning(
-                "请先配置有效的收款二维码",
+                "请至少启用一个已配置二维码的支付渠道",
             );
             return;
         }
 
         const version = config.version;
 
+        const names = readyChannels
+            .map((channel) =>
+                paymentNames[channel.paymentMethod],
+            )
+            .join("、");
+
         modal.confirm({
-            title: "确认恢复商城收款？",
+            title: "确认解除全局支付暂停？",
 
             content:
-                "请确认当前二维码及收款账户正确。恢复后商城用户将能够重新获取二维码。",
+                `恢复后以下渠道将开放收款：${names}。请确认收款账户正确。`,
 
             okText: "确认恢复",
-
             cancelText: "取消",
 
             onOk: async () => {
@@ -266,98 +268,14 @@ export function PaymentSettings() {
                 );
 
                 if (!success) {
-                    throw new Error(
-                        "恢复收款失败",
-                    );
+                    throw new Error("恢复收款失败");
                 }
-            },
-        });
-    }
-
-    // ======================================
-    // 选择二维码
-    // ======================================
-
-    function selectFile(selected: File) {
-        const allowed = [
-            "image/png",
-            "image/jpeg",
-            "image/webp",
-        ];
-
-        if (!allowed.includes(selected.type)) {
-            message.error(
-                "仅支持 PNG、JPG、WEBP 图片",
-            );
-
-            return Upload.LIST_IGNORE;
-        }
-
-        if (
-            selected.size >
-            2 * 1024 * 1024
-        ) {
-            message.error(
-                "图片大小不能超过 2MB",
-            );
-
-            return Upload.LIST_IGNORE;
-        }
-
-        setFile(selected);
-
-        return false;
-    }
-
-    // ======================================
-    // 确认上传
-    // ======================================
-
-    function handleUpload() {
-        if (!file || !config) return;
-
-        if (config.enabled) {
-            message.warning(
-                "请先停止收款",
-            );
-            return;
-        }
-
-        const selected = file;
-
-        modal.confirm({
-            title: "确认更换收款二维码？",
-
-            content:
-                "请核对二维码所属收款账户。上传后支付服务仍保持暂停，需要手动恢复。",
-
-            okText: "确认上传",
-
-            cancelText: "取消",
-
-            onOk: async () => {
-                const success = await execute(
-                    () =>
-                        uploadPaymentQrcode(
-                            selected,
-                        ),
-                    "收款二维码更新成功",
-                );
-
-                if (!success) {
-                    throw new Error(
-                        "二维码上传失败",
-                    );
-                }
-
-                setFile(null);
             },
         });
     }
 
     return (
         <div>
-            {/* 页面标题 */}
             <Row
                 justify="space-between"
                 align="middle"
@@ -365,15 +283,12 @@ export function PaymentSettings() {
                 style={{ marginBottom: 24 }}
             >
                 <Col>
-                    <Title
-                        level={3}
-                        style={{ margin: 0 }}
-                    >
+                    <Title level={3} style={{ margin: 0 }}>
                         支付管理
                     </Title>
 
                     <Text type="secondary">
-                        管理商城收款渠道与支付安全
+                        微信支付 / 支付宝 / 全局收款安全控制
                     </Text>
                 </Col>
 
@@ -402,7 +317,6 @@ export function PaymentSettings() {
                 />
             )}
 
-            {/* 全局支付状态 */}
             <Card
                 loading={loading}
                 style={{ marginBottom: 20 }}
@@ -413,21 +327,19 @@ export function PaymentSettings() {
                     </Space>
                 }
                 extra={
-                    config ? (
-                        <Tag
-                            color={
-                                config.enabled
-                                    ? "success"
-                                    : "error"
-                            }
-                        >
-                            {config.enabled
-                                ? "收款已开启"
-                                : "收款已暂停"}
-                        </Tag>
-                    ) : (
-                        <Tag>状态未知</Tag>
-                    )
+                    <Tag color={
+                        !config
+                            ? "default"
+                            : globalEnabled
+                                ? "success"
+                                : "error"
+                    }>
+                        {!config
+                            ? "状态未知"
+                            : globalEnabled
+                                ? "全局已开启"
+                                : "全局已暂停"}
+                    </Tag>
                 }
             >
                 <Row gutter={[24, 24]}>
@@ -438,50 +350,44 @@ export function PaymentSettings() {
                                 marginTop: 0,
                                 color: !config
                                     ? "#888"
-                                    : config.enabled
+                                    : activeCount > 0
                                         ? "#16a34a"
                                         : "#dc2626",
                             }}
                         >
                             {!config
                                 ? "支付状态未知"
-                                : config.enabled
-                                    ? "支付服务运行中"
-                                    : "支付服务已暂停"}
+                                : !globalEnabled
+                                    ? "全部收款已暂停"
+                                    : activeCount > 0
+                                        ? "支付服务运行中"
+                                        : "暂无可用支付渠道"}
                         </Title>
 
                         <Text type="secondary">
-                            {config?.enabled
-                                ? "商城用户可以获取收款二维码。"
-                                : config?.suspendReason ||
-                                "请确认当前支付配置。"}
+                            全局紧急停止不会改变微信、
+                            支付宝各自的启用配置。
                         </Text>
 
                         <Descriptions
                             column={1}
                             size="small"
-                            style={{ marginTop: 24 }}
+                            style={{ marginTop: 20 }}
                         >
-                            <Descriptions.Item
-                                label="配置版本"
-                            >
+                            <Descriptions.Item label="可用渠道">
+                                {activeCount} / 2
+                            </Descriptions.Item>
+
+                            <Descriptions.Item label="全局配置版本">
                                 {config?.version ?? "—"}
                             </Descriptions.Item>
 
-                            <Descriptions.Item
-                                label="最后更新时间"
-                            >
-                                {formatDate(
-                                    config?.updatedAt,
-                                )}
+                            <Descriptions.Item label="最后更新时间">
+                                {formatDate(config?.updatedAt)}
                             </Descriptions.Item>
 
-                            <Descriptions.Item
-                                label="收款二维码"
-                            >
-                                {config?.hasQrcode
-                                    ? "已配置"
-                                    : "未配置或不可用"}
+                            <Descriptions.Item label="全局暂停原因">
+                                {config?.suspendReason || "—"}
                             </Descriptions.Item>
                         </Descriptions>
                     </Col>
@@ -498,209 +404,75 @@ export function PaymentSettings() {
                                 size="large"
                                 block
                                 icon={<StopOutlined />}
-                                disabled={busy || loading}
-                                onClick={() =>
-                                    setStopOpen(true)
-                                }
-                                style={{ height: 52 }}
+                                disabled={busy}
+                                onClick={() => openStop("GLOBAL")}
+                                style={{ height: 54 }}
                             >
-                                紧急停止收款
+                                紧急停止全部收款
                             </Button>
 
                             <Button
                                 size="large"
                                 block
-                                icon={
-                                    <PlayCircleOutlined />
-                                }
+                                icon={<PlayCircleOutlined />}
                                 disabled={
                                     busy ||
                                     loading ||
                                     !config ||
-                                    config.enabled ||
-                                    !config.hasQrcode
+                                    globalEnabled ||
+                                    !readyChannels.length
                                 }
                                 onClick={handleResume}
                             >
-                                恢复收款服务
+                                恢复商城收款
                             </Button>
 
                             <Text type="secondary">
-                                停止收款不会影响已有订单、
-                                付款核验和发货。
+                                停止收款不影响已付款订单
+                                提交凭证、核验及发货。
                             </Text>
                         </Space>
                     </Col>
                 </Row>
+
+                {!globalEnabled && config && (
+                    <Alert
+                        type="warning"
+                        showIcon
+                        style={{ marginTop: 16 }}
+                        message="当前全局支付处于暂停状态"
+                        description="可以配置并启用独立渠道，确认无误后再恢复全局收款。"
+                    />
+                )}
             </Card>
 
-            {/* 二维码管理 */}
             <Row
                 gutter={[20, 20]}
                 style={{ marginBottom: 20 }}
             >
-                <Col xs={24} lg={12}>
-                    <Card
-                        title={
-                            <Space>
-                                <WechatOutlined
-                                    style={{
-                                        color: "#07c160",
-                                    }}
-                                />
-                                当前微信收款二维码
-                            </Space>
-                        }
-                        extra={
-                            <Tag
-                                color={
-                                    config?.hasQrcode
-                                        ? "green"
-                                        : "default"
-                                }
-                            >
-                                {config?.hasQrcode
-                                    ? "已配置"
-                                    : "未配置"}
-                            </Tag>
-                        }
-                    >
-                        <div
-                            style={{
-                                textAlign: "center",
-                                padding: 16,
-                            }}
+                {(["WECHAT", "ALIPAY"] as const).map(
+                    (method) => (
+                        <Col
+                            key={method}
+                            xs={24}
+                            xl={12}
                         >
-                            {config?.qrcode ? (
-                                <Image
-                                    src={config.qrcode}
-                                    width={220}
-                                    alt="当前收款二维码"
-                                />
-                            ) : (
-                                <Empty
-                                    description="尚未配置收款二维码"
-                                />
-                            )}
-                        </div>
-
-                        {!config?.enabled && (
-                            <Alert
-                                type="warning"
-                                showIcon
-                                message="当前未向商城开放收款"
-                            />
-                        )}
-
-                        {config?.enabled &&
-                            !config.hasQrcode && (
-                                <Alert
-                                    type="error"
-                                    showIcon
-                                    message="收款已开启，但二维码文件不可用"
-                                />
-                            )}
-                    </Card>
-                </Col>
-
-                <Col xs={24} lg={12}>
-                    <Card title="更换收款二维码">
-                        <Space
-                            direction="vertical"
-                            size={16}
-                            style={{ width: "100%" }}
-                        >
-                            <Alert
-                                type="info"
-                                showIcon
-                                message="更换二维码前必须停止收款"
-                                description="上传后请核对收款账户，再手动恢复支付服务。"
-                            />
-
-                            {preview && (
-                                <div
-                                    style={{
-                                        textAlign:
-                                            "center",
-                                    }}
-                                >
-                                    <Image
-                                        src={preview}
-                                        width={180}
-                                        alt="新二维码预览"
-                                    />
-
-                                    <div
-                                        style={{
-                                            marginTop: 8,
-                                        }}
-                                    >
-                                        <Text type="secondary">
-                                            {file?.name}
-                                        </Text>
-                                    </div>
-                                </div>
-                            )}
-
-                            <Upload
-                                accept="image/png,image/jpeg,image/webp"
-                                maxCount={1}
-                                showUploadList={false}
-                                beforeUpload={selectFile}
-                                disabled={
-                                    busy ||
-                                    !config ||
-                                    config.enabled
-                                }
-                            >
-                                <Button
-                                    icon={<UploadOutlined />}
-                                    disabled={
-                                        busy ||
-                                        !config ||
-                                        config.enabled
-                                    }
-                                >
-                                    选择二维码图片
-                                </Button>
-                            </Upload>
-
-                            <Text type="secondary">
-                                支持 PNG / JPG / WEBP，
-                                最大 2MB。
-                            </Text>
-
-                            <Space>
-                                <Button
-                                    type="primary"
-                                    loading={busy}
-                                    disabled={
-                                        !file ||
-                                        !config ||
-                                        config.enabled
-                                    }
-                                    onClick={handleUpload}
-                                >
-                                    确认上传
-                                </Button>
-
-                                {file && (
-                                    <Button
-                                        disabled={busy}
-                                        onClick={() =>
-                                            setFile(null)
-                                        }
-                                    >
-                                        取消选择
-                                    </Button>
+                            <PaymentChannelCard
+                                method={method}
+                                channel={channels.find(
+                                    (channel) =>
+                                        channel.paymentMethod === method,
                                 )}
-                            </Space>
-                        </Space>
-                    </Card>
-                </Col>
+                                globalEnabled={globalEnabled}
+                                busy={busy || loading}
+                                execute={execute}
+                                onStop={openStop}
+                            />
+                        </Col>
+                    ),
+                )}
             </Row>
 
-            {/* 操作日志 */}
             <Card
                 title={
                     <Space>
@@ -713,7 +485,7 @@ export function PaymentSettings() {
                     rowKey="id"
                     loading={logsLoading}
                     dataSource={logs}
-                    scroll={{ x: 760 }}
+                    scroll={{ x: 900 }}
                     pagination={{
                         current: page,
                         pageSize,
@@ -724,17 +496,44 @@ export function PaymentSettings() {
                     }}
                     columns={[
                         {
+                            title: "操作渠道",
+                            width: 120,
+
+                            render: (_, record) => {
+                                const method =
+                                    record.afterData?.method ??
+                                    record.beforeData?.method;
+
+                                if (method === "WECHAT") {
+                                    return (
+                                        <Tag color="green">
+                                            微信支付
+                                        </Tag>
+                                    );
+                                }
+
+                                if (method === "ALIPAY") {
+                                    return (
+                                        <Tag color="blue">
+                                            支付宝
+                                        </Tag>
+                                    );
+                                }
+
+                                return (
+                                    <Tag>
+                                        全局 / 旧记录
+                                    </Tag>
+                                );
+                            },
+                        },
+                        {
                             title: "操作类型",
                             dataIndex: "action",
-                            width: 140,
+                            width: 130,
                             render: (value: string) => (
-                                <Tag
-                                    color={
-                                        actionColors[value]
-                                    }
-                                >
-                                    {actionLabels[value] ||
-                                        value}
+                                <Tag color={actionColors[value]}>
+                                    {actionLabels[value] || value}
                                 </Tag>
                             ),
                         },
@@ -742,26 +541,20 @@ export function PaymentSettings() {
                             title: "操作管理员",
                             dataIndex: "operatorName",
                             width: 140,
-                            render: (
-                                value,
-                                record,
-                            ) =>
-                                value ||
-                                record.operatorId,
+                            render: (value, record) =>
+                                value || record.operatorId,
                         },
                         {
                             title: "操作原因",
                             dataIndex: "reason",
-                            render: (value) =>
-                                value || "—",
+                            render: (value) => value || "—",
                         },
                         {
                             title: "配置版本",
                             width: 100,
                             render: (_, record) =>
                                 String(
-                                    record.afterData
-                                        ?.version ?? "—",
+                                    record.afterData?.version ?? "—",
                                 ),
                         },
                         {
@@ -775,23 +568,28 @@ export function PaymentSettings() {
                 />
             </Card>
 
-            {/* 紧急停止确认弹窗 */}
             <Modal
-                title="紧急停止商城收款"
-                open={stopOpen}
+                title={
+                    stopTarget === "GLOBAL"
+                        ? "紧急停止全部商城收款"
+                        : stopTarget
+                            ? `停用${paymentNames[stopTarget]}`
+                            : "停止收款"
+                }
+                open={stopTarget !== null}
                 onCancel={() => {
-                    if (!busy) setStopOpen(false);
+                    if (!busy) setStopTarget(null);
                 }}
                 onOk={handleStop}
-                okText="确认紧急停止"
+                okText="确认停止"
                 cancelText="取消"
                 confirmLoading={busy}
+                closable={!busy}
+                maskClosable={false}
                 okButtonProps={{
                     danger: true,
                     disabled: !reason.trim(),
                 }}
-                closable={!busy}
-                maskClosable={false}
                 cancelButtonProps={{
                     disabled: busy,
                 }}
@@ -799,8 +597,12 @@ export function PaymentSettings() {
                 <Alert
                     type="error"
                     showIcon
-                    message="停止后商城将无法获取新的收款二维码"
-                    description="已经付款的订单仍可提交凭证、人工核验及发货。已被保存的静态二维码不会自动失效。"
+                    message={
+                        stopTarget === "GLOBAL"
+                            ? "全部支付渠道将停止提供收款二维码"
+                            : "当前支付渠道将停止提供收款二维码"
+                    }
+                    description="已经付款的客户仍可提交付款凭证。已被保存的静态二维码不会自动失效。"
                     style={{ marginBottom: 20 }}
                 />
 
@@ -815,7 +617,7 @@ export function PaymentSettings() {
                     maxLength={200}
                     showCount
                     disabled={busy}
-                    placeholder="请输入暂停收款原因"
+                    placeholder="请输入暂停原因"
                     style={{ marginTop: 8 }}
                 />
             </Modal>
