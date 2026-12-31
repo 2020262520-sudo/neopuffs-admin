@@ -52,6 +52,12 @@ export interface Order {
     paymentSubmittedAt?: string | null;
     trackingNo: string | null;
     shippingCompany: string | null;
+
+    dispatchWarehouse?: string | null;
+
+    dispatchSubmittedAt?: string | null;
+
+    dispatchSubmittedBy?: string | null;
     createdAt: string;
     items: OrderItem[];
 }

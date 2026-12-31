@@ -67,10 +67,16 @@ export async function login(phone: string, password: string) {
 export const getMe = async () => (await api.get<AdminUser>("/admin/me")).data;
 export const getDashboard = async () =>
     (await api.get<Dashboard>("/admin/dashboard")).data;
-export const getOrders = async (page: number, limit: number, status?: Status) =>
+export const getOrders = async (
+    page: number,
+    limit: number,
+    status?: Status,
+    keyword?: string,
+    dispatchStatus?: "WAITING" | "SUBMITTED",
+) =>
     (
         await api.get<Page<Order>>("/admin/orders", {
-            params: { page, limit, status },
+            params: { page, limit, status, keyword, dispatchStatus },
         })
     ).data;
 export const getOrder = async (id: string) =>
@@ -218,5 +224,18 @@ export const resumePaymentChannel = async (
         await api.post<PaymentChannel>(
             `/admin/payment/channels/${method}/resume`,
             { version },
+        )
+    ).data;
+
+
+// 提交代发仓库
+export const submitDispatch = async (
+    id: string,
+    warehouse: string,
+) =>
+    (
+        await api.post<Order>(
+            `/admin/orders/${encodeURIComponent(id)}/dispatch`,
+            { warehouse },
         )
     ).data;
