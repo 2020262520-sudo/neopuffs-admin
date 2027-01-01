@@ -1,3 +1,4 @@
+import { CopyAddressButton } from "./CopyAddressButton";
 import { DispatchModal } from "./DispatchModal";
 import { Dropdown } from "antd";
 import { DownOutlined } from "@ant-design/icons";
@@ -209,6 +210,8 @@ function OrderDetail({ id, onClose, onChanged }: { id: string; onClose: () => vo
     </Tag>}>
     {loading ? <Spin /> : error ? <Alert type="error" message={error} /> : order && <Space direction="vertical" size="large" style={{ width: "100%" }}>
       <div className="order-amount"><span>应付金额</span><strong>{formatMoney(order.payableAmount, order.currency)}</strong><Typography.Text copyable>{order.orderNo}</Typography.Text></div>
+      {order && <CopyAddressButton order={order} />}
+
       <Descriptions title="订单信息" bordered size="small" column={1}><Descriptions.Item label="创建时间">{formatDate(order.createdAt)}</Descriptions.Item><Descriptions.Item label="收货人">{order.receiverName ?? "—"}</Descriptions.Item><Descriptions.Item label="联系电话">{order.receiverPhone ?? "—"}</Descriptions.Item><Descriptions.Item label="收货地址">{order.receiverAddress ?? "—"}</Descriptions.Item><Descriptions.Item label="备注">{order.remark ?? "—"}</Descriptions.Item><Descriptions.Item label="物流">{order.shippingCompany ? `${order.shippingCompany} · ${order.trackingNo ?? ""}` : "—"}</Descriptions.Item></Descriptions>
       {order.dispatchSubmittedAt && (
         <Card title="代发出单信息" size="small">
@@ -424,6 +427,10 @@ function OrderDetail({ id, onClose, onChanged }: { id: string; onClose: () => vo
         />
       )}
 
-      <Form form={form} layout="vertical" onFinish={shipOrder}><Form.Item name="shippingCompany" label="快递公司" rules={[{ required: true, whitespace: true, max: 100 }]}><Input placeholder="请输入物流公司" /></Form.Item><Form.Item name="trackingNo" label="快递单号" rules={[{ required: true, whitespace: true, max: 100 }]}><Input placeholder="请输入真实物流单号" /></Form.Item></Form></Modal>
+      
+        <div style={{ marginBottom: 16 }}>
+          {order && <CopyAddressButton order={order} />}
+        </div>
+        <Form form={form} layout="vertical" onFinish={shipOrder}><Form.Item name="shippingCompany" label="快递公司" rules={[{ required: true, whitespace: true, max: 100 }]}><Input placeholder="请输入物流公司" /></Form.Item><Form.Item name="trackingNo" label="快递单号" rules={[{ required: true, whitespace: true, max: 100 }]}><Input placeholder="请输入真实物流单号" /></Form.Item></Form></Modal>
   </Drawer>;
 }

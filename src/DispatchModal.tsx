@@ -1,3 +1,4 @@
+import { CopyAddressButton } from "./CopyAddressButton";
 import { useState } from "react";
 
 import {
@@ -163,6 +164,8 @@ export function DispatchModal({
                             message="该订单已提交代发或不允许提交"
                         />
                     )}
+
+                    <CopyAddressButton order={order} />
 
                     <Descriptions
                         bordered
