@@ -1,3 +1,4 @@
+import { SiteSettings } from "./SiteSettings";
 import { useEffect, useState } from "react";
 import { App as AntApp, Alert, Button, Card, Form, Input, Layout, Menu, Spin, Avatar, Space, Drawer } from "antd";
 import { DashboardOutlined, AuditOutlined, ShoppingOutlined, InboxOutlined, CarOutlined, AppstoreOutlined, HistoryOutlined, LogoutOutlined, MenuOutlined, UserOutlined, LockOutlined, MobileOutlined } from "@ant-design/icons";
@@ -11,6 +12,7 @@ import { PaymentSettings } from "./PaymentSettings";
 
 import { SafetyCertificateOutlined } from "@ant-design/icons";
 const nav = [
+  { key: "/site-settings", label: "网站装修", icon: <AppstoreOutlined /> },
   { key: "/", label: "工作台", icon: <DashboardOutlined /> },
   { key: "/verification", label: "订单核验", icon: <AuditOutlined /> },
   { key: "/orders", label: "全部订单", icon: <ShoppingOutlined /> },
@@ -72,6 +74,7 @@ export default function App() {
           path="/payment"
           element={<PaymentSettings />}
         />
+        <Route path="/site-settings" element={<SiteSettings />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes></Layout.Content>
       <Layout.Footer className="footer">NEOPUFF 管理后台</Layout.Footer>
