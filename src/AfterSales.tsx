@@ -1,3 +1,4 @@
+import { AfterSaleEvidence } from "./AfterSaleEvidence";
 import { useEffect, useState } from "react";
 
 import {
@@ -228,6 +229,10 @@ export function AfterSales() {
                                 </div>
                             </Descriptions.Item>
                         </Descriptions>
+
+                        <AfterSaleEvidence
+                            items={selected.evidence || []}
+                        />
 
                         <Card title="订单商品" size="small">
                             {selected.order.items.map(item => (

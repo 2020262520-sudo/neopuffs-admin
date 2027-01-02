@@ -250,7 +250,15 @@ export interface AdminLogistics {
     stale: boolean;
 }
 
+export interface AfterSaleEvidence {
+    id: string;
+    originalName: string;
+    mimeType: string;
+    size: number;
+}
+
 export interface AdminAfterSale {
+    evidence?: AfterSaleEvidence[];
     id: string;
     orderId: string;
     reason: string;
@@ -288,3 +296,16 @@ export const handleAfterSale = async (
             { status, reply }
         )
     ).data;
+
+
+export async function getAfterSaleEvidence(id: string) {
+    const { data } = await api.get<Blob>(
+        `/admin/after-sales/evidence/${encodeURIComponent(id)}`,
+        {
+            responseType: "blob",
+            timeout: 120000,
+        }
+    );
+
+    return data;
+}
