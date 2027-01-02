@@ -1,3 +1,4 @@
+import { Brands } from "./Brands";
 import { AfterSales } from "./AfterSales";
 import { SiteSettings } from "./SiteSettings";
 import { useEffect, useState } from "react";
@@ -13,6 +14,8 @@ import { PaymentSettings } from "./PaymentSettings";
 
 import { SafetyCertificateOutlined } from "@ant-design/icons";
 const nav = [
+  { key: "/brands", label: "品牌管理", icon: <AppstoreOutlined /> },
+
   { key: "/after-sales", label: "售后管理", icon: <AuditOutlined /> },
   { key: "/shipped", label: "已发货订单", icon: <CarOutlined /> },
 
@@ -71,6 +74,7 @@ export default function App() {
         <Route path="/verification" element={<Orders key="verification" fixedStatus="TOBEVERIFIED" title="订单核验" />} />
         <Route path="/orders" element={<Orders key="orders" title="全部订单" />} />
         <Route path="/shipping" element={<Orders key="shipping" fixedStatus="PENDING" title="发货管理" />} />
+        <Route path="/brands" element={<Brands />} />
         <Route path="/products" element={<Products key="products" />} />
         <Route path="/inventory" element={<Products key="inventory" inventory />} />
         <Route path="/logs" element={<InventoryLogs />} />

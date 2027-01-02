@@ -67,6 +67,8 @@ export interface ReviewInfo {
     hasProof: boolean;
 }
 export interface Product {
+    brandId?: string | null;
+    brand?: Brand | null;
     id: string;
     title: string;
     description: string;
@@ -156,4 +158,15 @@ export interface PaymentOperationLog {
     afterData: Record<string, unknown> | null;
 
     createdAt: string;
+}
+
+
+export interface Brand {
+    id: string;
+    name: string;
+    nameEn?: string | null;
+    logoUrl?: string | null;
+    enabled: boolean;
+    sort: number;
+    productCount?: number;
 }

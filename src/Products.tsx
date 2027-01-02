@@ -1,3 +1,5 @@
+import { getBrands } from "./api";
+import type { Brand } from "./types";
 import { useEffect,useState } from "react";
 import { Alert, Button, Card, Empty, Form, Input, InputNumber, Modal, Select, Space, Table, Tag, App as AntApp, Typography } from "antd";
 import { EditOutlined, PlusOutlined, ReloadOutlined, SwapOutlined } from "@ant-design/icons";
@@ -7,7 +9,7 @@ import type { InventoryLog,Page,Product } from "./types";
 import { formatMoney,formatDate } from "./types";
 import { PageHeader } from "./PageHeader";
 
-type EditFields={title:string;description:string;type:string;srcUrl:string;videoUrl:string;galleryText:string;price:number;rating:number;state:number;specsText:string;flavorText:string;discountAmount:number;discountPercentage:number};
+type EditFields={brandId?:string|null;title:string;description:string;type:string;srcUrl:string;videoUrl:string;galleryText:string;price:number;rating:number;state:number;specsText:string;flavorText:string;discountAmount:number;discountPercentage:number};
 function readArray(value:string,label:string):unknown[]{
   try{const v=JSON.parse(value||"[]");if(!Array.isArray(v))throw new Error();return v;}catch{throw new Error(`${label}必须是 JSON 数组`);}
 }
@@ -19,18 +21,42 @@ export function Products({inventory=false}:{inventory?:boolean}){
   const [editing,setEditing]=useState<Product|null|undefined>(undefined),[adjusting,setAdjusting]=useState<Product|null>(null);
   const [busy,setBusy]=useState(false),[modalError,setModalError]=useState("");
   const [form]=Form.useForm<EditFields>();
+  const [brandFilter,setBrandFilter] =
+      useState<string|undefined>(undefined);
+
+  const [brands,setBrands]=useState<Brand[]>([]);
+  const [brandsLoading,setBrandsLoading]=useState(true);
+  const [brandsError,setBrandsError]=useState("");
+
+  useEffect(()=>{
+    let active=true;
+
+    getBrands()
+      .then(data=>{if(active)setBrands(data);})
+      .catch(e=>{if(active)setBrandsError(errorMessage(e));})
+      .finally(()=>{if(active)setBrandsLoading(false);});
+
+    return ()=>{active=false;};
+  },[]);
   const [stockForm]=Form.useForm<{quantity:number;remark:string}>();
-  useEffect(()=>{let alive=true;setLoading(true);setError("");getProducts(page,limit,q,low).then(d=>{if(alive)setData(d);}).catch(e=>{if(alive){setError(errorMessage(e));setData({items:[],total:0,page,limit});}}).finally(()=>{if(alive)setLoading(false);});return()=>{alive=false;};},[page,limit,q,low,version]);
+  useEffect(()=>{let alive=true;setLoading(true);setError("");getProducts(page,limit,q,low,brandFilter).then(d=>{if(alive)setData(d);}).catch(e=>{if(alive){setError(errorMessage(e));setData({items:[],total:0,page,limit});}}).finally(()=>{if(alive)setLoading(false);});return()=>{alive=false;};},[page,limit,q,low,version,brandFilter]);
   function openEdit(p:Product|null){
     setEditing(p);setModalError("");
     const discount=(p?.discount??{}) as {amount?:number;percentage?:number};
-    form.setFieldsValue({title:p?.title??"",description:p?.description??"",type:p?.type??"",srcUrl:p?.srcUrl??"",videoUrl:p?.videoUrl??"未填写视频",galleryText:p?.gallery?.join("\n")??"",price:p?.price??0,rating:p?.rating??0,state:p?.state??0,specsText:JSON.stringify(p?.specs??[],null,2),flavorText:JSON.stringify(p?.flavor??[],null,2),discountAmount:discount.amount??0,discountPercentage:discount.percentage??0});
+    form.setFieldsValue({brandId:p?.brandId??null,title:p?.title??"",description:p?.description??"",type:p?.type??"",srcUrl:p?.srcUrl??"",videoUrl:p?.videoUrl??"未填写视频",galleryText:p?.gallery?.join("\n")??"",price:p?.price??0,rating:p?.rating??0,state:p?.state??0,specsText:JSON.stringify(p?.specs??[],null,2),flavorText:JSON.stringify(p?.flavor??[],null,2),discountAmount:discount.amount??0,discountPercentage:discount.percentage??0});
   }
   async function save(values:EditFields){
-    if(busy)return;setBusy(true);setModalError("");
+    if(busy)return;
+
+    if(brandsLoading || brandsError){
+      setModalError("品牌列表尚未正常加载，请刷新后重试");
+      return;
+    }
+
+    setBusy(true);setModalError("");
     try{
       const {galleryText,specsText,flavorText,discountAmount,discountPercentage,...rest}=values;
-      const input={...rest,title:rest.title.trim(),description:rest.description.trim(),type:rest.type.trim(),srcUrl:rest.srcUrl.trim(),videoUrl:rest.videoUrl.trim(),gallery:galleryText.split("\n").map(s=>s.trim()).filter(Boolean),specs:readArray(specsText,"规格"),flavor:readArray(flavorText,"属性"),discount:{amount:discountAmount??0,percentage:discountPercentage??0}};
+      const input={...rest,brandId:values.brandId??null,title:rest.title.trim(),description:rest.description.trim(),type:rest.type.trim(),srcUrl:rest.srcUrl.trim(),videoUrl:rest.videoUrl.trim(),gallery:galleryText.split("\n").map(s=>s.trim()).filter(Boolean),specs:readArray(specsText,"规格"),flavor:readArray(flavorText,"属性"),discount:{amount:discountAmount??0,percentage:discountPercentage??0}};
       if(input.gallery.length<2)throw new Error("至少填写两张详情图片地址，以兼容现有商城");
       if(editing)await updateProduct(editing.id,input);else await createProduct(input);
       setEditing(undefined);setVersion(v=>v+1);message.success("商品已保存");
@@ -42,6 +68,18 @@ export function Products({inventory=false}:{inventory?:boolean}){
   }
   const columns:ColumnsType<Product>=[
     {title:"商品",dataIndex:"title",width:280,render:(title:string,p)=><div className="product-cell"><div className="product-letter">{title.slice(0,1)}</div><div><strong>{title}</strong><div className="muted small">{p.type}</div></div></div>},
+    {
+      title:"所属品牌",
+      dataIndex:"brandId",
+      width:150,
+      render:(_,product)=>(
+        <Tag>
+          {product.brand?.name
+            || brands.find(b=>b.id===product.brandId)?.name
+            || (product.brandId?"未知品牌":"未归类")}
+        </Tag>
+      )
+    },
     {title:"价格",dataIndex:"price",width:100,render:v=>formatMoney(v)},
     {title:"分类 state",dataIndex:"state",width:100,render:v=><Tag>{v}</Tag>},
     {title:"当前库存",dataIndex:"stock",width:120,render:(v:number)=><Tag color={v<=5?"volcano":"success"}>{v}</Tag>},
@@ -49,11 +87,52 @@ export function Products({inventory=false}:{inventory?:boolean}){
   ];
   return <><PageHeader title={inventory?"库存管理":"商品管理"} subtitle={inventory?"手工库存台账：正数入库、负数出库，变更自动记录。":"新增、编辑商品资料，查看当前库存。"} extra={<Space><Button icon={<ReloadOutlined/>} loading={loading} onClick={()=>setVersion(v=>v+1)}>刷新</Button>{!inventory&&<Button type="primary" icon={<PlusOutlined/>} onClick={()=>openEdit(null)}>新增商品</Button>}</Space>}/>
     {inventory&&<Alert type="info" showIcon message="库存台账暂不与商城订单自动扣减关联。" style={{marginBottom:16}}/>}
-    <Card className="data-card"><div className="table-toolbar"><Space wrap><Input.Search allowClear placeholder="搜索商品名称或类型" onSearch={value=>{setQ(value.trim());setPage(1);}} style={{width:230}}/><Select value={low?"low":"all"} onChange={v=>{setLow(v==="low");setPage(1);}} options={[{value:"all",label:"全部库存"},{value:"low",label:"低库存（≤5）"}]} style={{width:150}}/><span className="muted">共 {data.total} 件</span></Space></div>{error&&<Alert showIcon type="error" message={error} style={{marginBottom:16}}/>}<Table rowKey="id" columns={columns} dataSource={data.items} loading={loading} scroll={{x:800}} pagination={{current:page,pageSize:limit,total:data.total,showSizeChanger:true,pageSizeOptions:[10,20,50],onChange:(p,l)=>{setPage(l!==limit?1:p);setLimit(l);}}} locale={{emptyText:<Empty description="暂无商品"/>}}/></Card>
+    <Card className="data-card"><div className="table-toolbar"><Space wrap><Input.Search allowClear placeholder="搜索商品名称或类型" onSearch={value=>{setQ(value.trim());setPage(1);}} style={{width:230}}/><Select
+        showSearch
+        allowClear
+        value={brandFilter}
+        loading={brandsLoading}
+        placeholder="全部品牌"
+        optionFilterProp="label"
+        style={{width:180}}
+        onChange={value=>{
+          setBrandFilter(value);
+          setPage(1);
+        }}
+        options={brands.map(brand=>({
+          value:brand.id,
+          label:brand.name
+            +(brand.nameEn?" / "+brand.nameEn:"")
+            +(!brand.enabled?"（已停用）":""),
+        }))}
+      />
+      <Select value={low?"low":"all"} onChange={v=>{setLow(v==="low");setPage(1);}} options={[{value:"all",label:"全部库存"},{value:"low",label:"低库存（≤5）"}]} style={{width:150}}/><span className="muted">共 {data.total} 件</span></Space></div>{error&&<Alert showIcon type="error" message={error} style={{marginBottom:16}}/>}<Table rowKey="id" columns={columns} dataSource={data.items} loading={loading} scroll={{x:1000}} pagination={{current:page,pageSize:limit,total:data.total,showSizeChanger:true,pageSizeOptions:[10,20,50],onChange:(p,l)=>{setPage(l!==limit?1:p);setLimit(l);}}} locale={{emptyText:<Empty description="暂无商品"/>}}/></Card>
     <Modal title={editing?"编辑商品":"新增商品"} open={editing!==undefined} onCancel={()=>{if(!busy)setEditing(undefined);}} onOk={()=>form.submit()} okText="保存商品" confirmLoading={busy} maskClosable={!busy} closable={!busy} width={720} forceRender>
       {modalError&&editing!==undefined&&<Alert type="error" showIcon message={modalError} style={{marginBottom:16}}/>}
       <Form form={form} layout="vertical" onFinish={save} className="product-form">
         <div className="form-grid"><Form.Item name="title" label="商品名称" rules={[{required:true,min:2,max:255,whitespace:true}]}><Input/></Form.Item><Form.Item name="type" label="商品类型" rules={[{required:true,min:2,max:255,whitespace:true}]}><Input/></Form.Item></div>
+        <Form.Item
+          name="brandId"
+          label="所属品牌"
+          extra="选择品牌后，该商品将归入商城对应品牌目录。"
+        >
+          <Select
+            showSearch
+            allowClear
+            loading={brandsLoading}
+            disabled={!!brandsError}
+            optionFilterProp="label"
+            placeholder="搜索并选择品牌"
+            options={brands.map(brand=>({
+              value:brand.id,
+              label:[brand.name,brand.nameEn].filter(Boolean).join(" "),
+              disabled:!brand.enabled,
+            }))}
+          />
+        </Form.Item>
+
+        {brandsError&&<Alert type="warning" showIcon message={brandsError}/>}
+
         <Form.Item name="description" label="商品描述" rules={[{required:true,min:2,max:255,whitespace:true}]}><Input.TextArea rows={3} maxLength={255} showCount/></Form.Item>
         <div className="form-grid"><Form.Item name="price" label="售价（元）" rules={[{required:true}]}><InputNumber min={0} max={99999999} precision={2} style={{width:"100%"}}/></Form.Item><Form.Item name="state" label="分类 state" rules={[{required:true}]}><Select options={[0,1,2,3].map(value=>({value,label:`分类 ${value}`}))}/></Form.Item><Form.Item name="rating" label="评分" rules={[{required:true}]}><InputNumber min={0} max={5} step={0.1} style={{width:"100%"}}/></Form.Item><Form.Item name="videoUrl" label="视频地址" rules={[{required:true,min:2,max:255}]}><Input/></Form.Item></div>
         <Form.Item name="srcUrl" label="主图地址" rules={[{required:true,min:2,max:255}]}><Input placeholder="https://..."/></Form.Item>

@@ -116,10 +116,17 @@ export const getProducts = async (
     limit: number,
     q: string,
     low = false,
+    brandId?: string,
 ) =>
     (
         await api.get<Page<Product>>("/admin/products", {
-            params: { page, limit, q, low: low ? "true" : undefined },
+            params: {
+                page,
+                limit,
+                q,
+                low: low ? "true" : undefined,
+                brandId: brandId || undefined,
+            },
         })
     ).data;
 export const createProduct = async (data: unknown) =>
@@ -309,3 +316,25 @@ export async function getAfterSaleEvidence(id: string) {
 
     return data;
 }
+
+
+import type { Brand } from "./types";
+
+export const getBrands = async () =>
+    (await api.get<Brand[]>("/brand/admin")).data;
+
+export const createBrand = async (data: Partial<Brand>) =>
+    (await api.post<Brand>("/brand", data)).data;
+
+export const updateBrand = async (
+    id: string,
+    data: Partial<Brand>
+) =>
+    (await api.put<Brand>(
+        `/brand/${encodeURIComponent(id)}`, data
+    )).data;
+
+export const deleteBrand = async (id: string) =>
+    (await api.delete(
+        `/brand/${encodeURIComponent(id)}`
+    )).data;
