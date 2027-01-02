@@ -1,3 +1,4 @@
+import { OrderLogisticsButton } from "./OrderLogisticsButton";
 import { CopyAddressButton } from "./CopyAddressButton";
 import { DispatchModal } from "./DispatchModal";
 import { Dropdown } from "antd";
@@ -131,7 +132,8 @@ export function Orders({ title, fixedStatus }: Props) {
             </Button>
           </Dropdown>
         ) : (
-          <Button
+          <Space wrap>
+<Button
             size="small"
             type={o.status === "TOBEVERIFIED" ? "primary" : "default"}
             icon={<EyeOutlined />}
@@ -139,6 +141,8 @@ export function Orders({ title, fixedStatus }: Props) {
           >
             {o.status === "TOBEVERIFIED" ? "核验" : "详情"}
           </Button>
+          <OrderLogisticsButton order={o} />
+          </Space>
         )
       ),
     },
@@ -211,6 +215,7 @@ function OrderDetail({ id, onClose, onChanged }: { id: string; onClose: () => vo
     {loading ? <Spin /> : error ? <Alert type="error" message={error} /> : order && <Space direction="vertical" size="large" style={{ width: "100%" }}>
       <div className="order-amount"><span>应付金额</span><strong>{formatMoney(order.payableAmount, order.currency)}</strong><Typography.Text copyable>{order.orderNo}</Typography.Text></div>
       {order && <CopyAddressButton order={order} />}
+            {order && <OrderLogisticsButton order={order} />}
 
       <Descriptions title="订单信息" bordered size="small" column={1}><Descriptions.Item label="创建时间">{formatDate(order.createdAt)}</Descriptions.Item><Descriptions.Item label="收货人">{order.receiverName ?? "—"}</Descriptions.Item><Descriptions.Item label="联系电话">{order.receiverPhone ?? "—"}</Descriptions.Item><Descriptions.Item label="收货地址">{order.receiverAddress ?? "—"}</Descriptions.Item><Descriptions.Item label="备注">{order.remark ?? "—"}</Descriptions.Item><Descriptions.Item label="物流">{order.shippingCompany ? `${order.shippingCompany} · ${order.trackingNo ?? ""}` : "—"}</Descriptions.Item></Descriptions>
       {order.dispatchSubmittedAt && (

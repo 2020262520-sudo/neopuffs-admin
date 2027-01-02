@@ -239,3 +239,52 @@ export const submitDispatch = async (
             { warehouse },
         )
     ).data;
+
+export interface AdminLogistics {
+    status: "success" | "empty" | "unavailable";
+    latest: {
+        time: string;
+        description: string;
+    } | null;
+    queriedAt: string;
+    stale: boolean;
+}
+
+export interface AdminAfterSale {
+    id: string;
+    orderId: string;
+    reason: string;
+    description: string;
+    status: "PENDING" | "PROCESSING" | "RESOLVED" | "REJECTED";
+    reply: string | null;
+    createdAt: string;
+    updatedAt: string;
+    order: Order;
+}
+
+export const getAdminLogistics = async (id: string) =>
+    (
+        await api.get<AdminLogistics>(
+            `/admin/orders/${encodeURIComponent(id)}/logistics`
+        )
+    ).data;
+
+export const getAfterSales = async (page = 1) =>
+    (
+        await api.get<Page<AdminAfterSale>>(
+            "/admin/after-sales",
+            { params: { page } }
+        )
+    ).data;
+
+export const handleAfterSale = async (
+    id: string,
+    status: "PROCESSING" | "RESOLVED" | "REJECTED",
+    reply: string,
+) =>
+    (
+        await api.patch(
+            `/admin/after-sales/${encodeURIComponent(id)}`,
+            { status, reply }
+        )
+    ).data;

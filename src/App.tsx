@@ -1,3 +1,4 @@
+import { AfterSales } from "./AfterSales";
 import { SiteSettings } from "./SiteSettings";
 import { useEffect, useState } from "react";
 import { App as AntApp, Alert, Button, Card, Form, Input, Layout, Menu, Spin, Avatar, Space, Drawer } from "antd";
@@ -12,6 +13,9 @@ import { PaymentSettings } from "./PaymentSettings";
 
 import { SafetyCertificateOutlined } from "@ant-design/icons";
 const nav = [
+  { key: "/after-sales", label: "售后管理", icon: <AuditOutlined /> },
+  { key: "/shipped", label: "已发货订单", icon: <CarOutlined /> },
+
   { key: "/site-settings", label: "网站装修", icon: <AppstoreOutlined /> },
   { key: "/", label: "工作台", icon: <DashboardOutlined /> },
   { key: "/verification", label: "订单核验", icon: <AuditOutlined /> },
@@ -75,6 +79,8 @@ export default function App() {
           element={<PaymentSettings />}
         />
         <Route path="/site-settings" element={<SiteSettings />} />
+        <Route path="/after-sales" element={<AfterSales />} />
+        <Route path="/shipped" element={<Orders key="shipped" fixedStatus="SHIPPING" title="已发货订单" />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes></Layout.Content>
       <Layout.Footer className="footer">NEOPUFF 管理后台</Layout.Footer>
